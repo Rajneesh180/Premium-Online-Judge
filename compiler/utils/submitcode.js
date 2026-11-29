@@ -1,5 +1,5 @@
 import Problem from '../models/Problems.js';
-import Submission from '../models/Submissions.js';
+import { finalizeVerdict } from './finalizeVerdict.js';
 import { executeCode, generateFile, generateInputFile } from './runcode.js';
 import { getTestCasesFromS3, compareOutputs } from './testcasehandler.js';
 
@@ -30,18 +30,6 @@ export async function evaluateSubmission(problemId, userCode, language, submissi
         passed++;
     }
     const accepted = passed === total;
-    const record = await Submission.findById(submissionId).select('userId problemTitle');
-    if (!record) throw new Error('Submission disappeared');
-    let score = -25;
-    if (accepted) {
-        const previous = await Submission.exists({
-            _id: { $ne: record._id }, userId: record.userId, problemTitle: record.problemTitle, status: 'AC'
-        });
-        const assisted = await Submission.exists({ userId: record.userId, problemTitle: record.problemTitle, aiflag: true });
-        score = previous ? 0 : assisted ? 60 : 100;
-    }
-    await Submission.updateOne({ _id: submissionId, status: 'Processing' }, {
-        $set: { status: accepted ? 'AC' : 'WA', score, runtime: runtime.toFixed(2) + 'ms', testCasesPassed: passed, error }
-    });
+    await finalizeVerdict(submissionId, { accepted, passed, runtime, error });
     return { allPassed: accepted, totalTestCasesPassed: passed, totalTestCases: total };
 }
