@@ -1,24 +1,8 @@
 import user from '../models/User.js';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 
 export const getUsers = async (req, res) => {
     try {
-        // const token = req.cookies.token;
-        // if(!token) {
-        //     return res.status(401).json({message: "No token found"});
-        // }
-        // const decoded = jwt.verify(token, process.env.SECRET_KEY);
-        // const id = decoded.userId;
-        // const currentUser = await user.findById(id).select('Role');
-        
-        // if (currentUser.Role !== 'Admin') {
-        //     return res.status(403).json({
-        //         success: false,
-        //         message: 'You do not have permission to access this resource'
-        //     });
-        // }
-
         const users = await user.find().select('-Password');
         res.status(200).json({
             success: true,
@@ -51,8 +35,7 @@ export const createUser = async (req, res) => {
         //check if all fields are provided
         if(!FirstName || !LastName || !Email || !Username || !Password || !PhoneNumber) {
             return res.status(400).json({
-                message: "Please provide all required fields",
-                received: req.body
+                message: "Please provide all required fields"
             });
         }
 
@@ -149,7 +132,7 @@ export const updateUser = async (req, res) => {
         res.status(200).json({
             success: true,
             message: 'User updated successfully',
-            user: userToUpdate
+            user: { id: userToUpdate._id, username: userToUpdate.Username, role: userToUpdate.Role }
         });
     } catch (error) {
         res.status(500).json({
