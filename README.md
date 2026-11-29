@@ -53,16 +53,16 @@ cd Premium-Online-Judge
 (cd compiler && npm ci)
 ```
 
-Create separate `.env` files in each service. Never commit real credentials.
+Start the local database and queue with `docker compose up -d`. Copy each service's `.env.example` to `.env` and configure the values. Never commit real credentials.
 
 | Service | Environment variables |
 | --- | --- |
 | Client | VITE_SERVER_URL |
-| Server | PORT, CLIENT_URL, COMPILER_SERVICE_URL, MONGODB_URI, SECRET_KEY, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
-| Compiler | PORT, SERVER_URL, MONGODB_URI, REDIS_URL, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| Server | PORT, CLIENT_URL, COMPILER_SERVICE_URL, COMPILER_SERVICE_TOKEN, MONGODB_URI, SECRET_KEY, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| Compiler | PORT, SERVER_URL, COMPILER_SERVICE_TOKEN, ALLOW_TRUSTED_CODE_EXECUTION, MONGODB_URI, REDIS_URL, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
 | Optional server integrations | GEMINI_API_KEY, COMPILER_API_KEY, EMAIL_USER, EMAIL_PASS, EMAIL, PASS |
 
-Set the client API URL and server compiler URL to the corresponding service addresses. The application server currently uses a hardcoded CORS allowlist; configure that for your local frontend before starting.
+Set the client API URL and server compiler URL to the corresponding service addresses. Set `CLIENT_URL` to your frontend origin and use the same randomly generated service token (at least 32 characters) in both backend services. Generate independent JWT and service secrets. Keep `ALLOW_TRUSTED_CODE_EXECUTION=false` unless running exclusively trusted local samples.
 
 Start each service in a separate terminal:
 
@@ -77,3 +77,21 @@ cd client && npm run dev
 ## Engineering trade-offs
 
 Separate queues distinguish interactive execution from asynchronous grading. The current worker implementation cleans up interactive execution directories even when execution fails. Submission status and history endpoints are scoped to the authenticated user, and user-management routes require administrator authorization.
+
+## Testing
+
+```bash
+cd compiler && npm test
+```
+
+GitHub Actions runs compiler regression tests and the frontend production build. See [CI runs](../../actions) for results. The tests do not require external databases or AWS credentials.
+
+## Operational limitations
+
+The executor uses subprocesses, not per-submission isolation. Time and output limits are not security boundaries. Do not enable execution in a public deployment, expose its ports to untrusted users, or use real production credentials for local execution. Full integration testing, per-job isolation, atomic leaderboard scoring and complete abuse controls remain outside the current implementation.
+
+See [system design](HLD.md) and [security guidance](SECURITY.md).
+
+## Project attribution
+
+Originally developed as a collaborative internship project and later extended in this repository. The original [Code Arena project](https://github.com/ArraSriharsha/Dev) is credited under the [MIT license](LICENSE).
