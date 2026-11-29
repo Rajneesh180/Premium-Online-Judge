@@ -1,157 +1,38 @@
-# Code Arena - HLD Document 
+# System design
 
-## 1. System Overview
+## Service boundaries
 
-Code Arena is a competitive programming platform that provides a secure and efficient environment for users to practice coding problems, participate in contests, and improve their programming skills with AI-powered assistance.
+The React client calls the Express application API. The API authenticates sessions using JWT cookies and resolves the current user from MongoDB. Administrative routes require the database-backed administrator role. Submission reads use the authenticated user's ID.
 
-### 1.1 Key Features
-- Secure code execution using Docker containers
-- Real-time job queue system with BullMQ
-- AI-powered code review and hints
-- Interactive code editor with syntax highlighting
-- Problem management system
-- User authentication and authorization
-- Real-time submission status updates
+The compiler API accepts requests with a shared service credential. It validates language and payload size before queueing a job. Execution must be explicitly enabled for trusted local development.
 
-## 2. System Architecture
+## Submission lifecycle
 
-### 2.1 Frontend Architecture
-- **Technology Stack**: React.js with Vite
-- **Key Components**:
-  - Navbar: Navigation and user authentication
-  - Home: Landing page with features,info and feedback section
-  - Problems: List of coding problems
-  - ProblemDetails: Individual problem view with editor and submissions for respective problem
-  - Compiler: Standalone code editor
-  - Profile: User profile and statistics
-
-### 2.2 Backend Architecture
-- **Technology Stack**: Node.js with Express
-- **Key Services**:
-  - Authentication Service
-  - Problem Management Service
-  - Code Execution Service
-  - Queue Management Service
-  - AI Integration Service
-  - Contest Management Service
-
-### 2.3 Database Schema Overview
-
-#### User Schema
-```javascript
-{
-  _id: ObjectId,
-  firstname: String,
-  lastname: String,
-  username: String,
-  email: String,
-  password: String (hashed),
-  role: String,
-  submissions: [ObjectId],
-  createdAt: Date
-}
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Processing
+    Queued --> Error: enqueue failure
+    Processing --> Queued: retryable failure
+    Processing --> Error: attempts exhausted
+    Processing --> Accepted
+    Processing --> WrongAnswer
 ```
 
-#### Problem Schema
-```javascript
-{
-  _id: ObjectId,
-  title: String,
-  description: String,
-  difficulty: String,
-  examples: [{
-    input: String,
-    output: String,
-    explanation: String
-  }],
-  constraints: String
-}
-```
+A submission is persisted before enqueueing. Its MongoDB ID is also the BullMQ job ID. Queue insertion failures are recorded; completed verdicts are not deliberately overwritten by retries. Grading validates the number of test fixtures retrieved from S3 before running code.
 
-#### Submission Schema
-```javascript
-{
-  _id: ObjectId,
-  problemId: ObjectId,
-  userId: ObjectId,
-  code: String,
-  language: String,
-  status: String,
-  inputestcase: String
-  outputtestcase: String
-  createdAt: Date
-}
-```
+MongoDB and Redis are separate systems: this is not an atomic distributed transaction. A crash between writes can leave a record requiring reconciliation. A stable job ID reduces duplicate work but does not guarantee exactly-once execution. Leaderboard scoring still needs an atomic award mechanism.
 
-## 3. Component Details
+## Execution
 
-### 3.1 Frontend Components
+The run queue handles interactive code and the submission queue handles grading. Workers create temporary directories and remove them in finally blocks. The executor launches processes without a shell, measures monotonic elapsed time, limits output, applies compilation and execution deadlines, and attempts process-group termination on Unix.
 
-#### 3.1.1 Code Editor
-- Monaco Editor integration
-- Language selection
-- Theme customization
-- Real-time syntax highlighting
-- Code execution controls
-- Input/Output display
-- AI review integration
+The current compiler container is a deployment unit, not a per-job sandbox. Execution is disabled by default. Timeouts and a reduced environment do not prevent filesystem access, network access, memory exhaustion or process escape.
 
-#### 3.1.2 Problem Management
-- Problem listing with filters
-- Problem details view
-- Test case display
-- Submission history
-- Problem statistics
+## Data and operational boundaries
 
-### 3.2 Backend Services
+MongoDB stores user, problem and submission records. S3 holds test-case inputs and expected outputs. Redis holds queue data and bounded job history. No credentials are stored in environment examples. Compose starts development MongoDB and Redis on loopback interfaces.
 
-#### 3.2.1 Code Execution Service
-- Docker container management
-- Resource limiting
-- Security sandboxing
-- Multi-language support
-- Input/output handling
+## Validation
 
-#### 3.2.2 Queue Management Service
-- BullMQ integration
-- Job prioritization
-- Real-time status updates
-- Error handling
-- Retry mechanisms
-
-## 4. Data Flow
-
-### 4.1 Code Submission Flow
-- User submits code
-- Code is validated
-- Job is queued in BullMQ
-- Docker container is created
-- Code is executed
-- Results are processed
-- Status is updated in real-time
-- AI review is generated (if requested)
-
-## 5. Security Measures
-
-### 5.1 Code Execution Security
-- Docker container isolation
-- Resource limits
-- Network restrictions
-- File system restrictions
-- Time limits
-
-### 5.2 Application Security
-- JWT authentication
-- Input validation
-- XSS protection
-- CSRF protection
-- Rate limiting
-
-## 6. Deployment Architecture
-
-### 6.1 Production Environment
-- Frontend: Vercel
-- Backend: AWS
-- Database: MongoDB Atlas
-- Queue: Redis Cloud
-- Docker: AWS Elastic Container Registry
+The compiler regression suite covers subprocess behavior and request validation. CI also checks the frontend build. Integration coverage for database, Redis, S3 and email, per-job isolation, rate limits and atomic scoring are future work. See [SECURITY.md](SECURITY.md) for deployment restrictions.
