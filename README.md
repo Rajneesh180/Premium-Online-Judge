@@ -77,11 +77,3 @@ cd client && npm run dev
 ## Engineering trade-offs
 
 Separate queues distinguish interactive execution from asynchronous grading. The current worker implementation cleans up interactive execution directories even when execution fails. Submission status and history endpoints are scoped to the authenticated user, and user-management routes require administrator authorization.
-
-## Limitations
-
-This is a development project, not a hardened public execution sandbox. The compiler service can run in a Docker container, but individual jobs are not separately isolated. Do not expose it to untrusted users or use production credentials. Password recovery, execution isolation, resource limits, queue recovery and automated integration coverage need further work. No production performance or security certification is claimed.
-
-## Project origin and license
-
-Originally developed collaboratively during the internship period, May–July 2025, and subsequently imported and maintained in this repository. Original project: [ArraSriharsha/Dev](https://github.com/ArraSriharsha/Dev). Original copyright and MIT license are preserved in [LICENSE](LICENSE). The Git history records repository publication and subsequent changes.
