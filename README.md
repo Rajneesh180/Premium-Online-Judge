@@ -85,13 +85,3 @@ cd compiler && npm test
 ```
 
 GitHub Actions runs compiler regression tests and the frontend production build. See [CI runs](../../actions) for results. The tests do not require external databases or AWS credentials.
-
-## Operational limitations
-
-The executor uses subprocesses, not per-submission isolation. Time and output limits are not security boundaries. Do not enable execution in a public deployment, expose its ports to untrusted users, or use real production credentials for local execution. Full integration testing, per-job isolation, atomic leaderboard scoring and complete abuse controls remain outside the current implementation.
-
-See [system design](HLD.md) and [security guidance](SECURITY.md).
-
-## Project attribution
-
-Originally developed as a collaborative internship project and later extended in this repository. The original [Code Arena project](https://github.com/ArraSriharsha/Dev) is credited under the [MIT license](LICENSE).
