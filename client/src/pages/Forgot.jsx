@@ -15,7 +15,7 @@ const Forgot = () => {
     const [showPassword, setShowPassword] = useState(false)
     const [isLoading, setIsLoading] = useState(false)
     const [Verified, setVerified] = useState(false)
-    const [otp, setOtp] = useState('')
+    const [resetToken, setResetToken] = useState('')
     const [otpsent, setOtpSent] = useState(false)
     const navigate = useNavigate()
     const handleChange = (e) => {
@@ -48,6 +48,7 @@ const Forgot = () => {
             });
             if (response.status === 200) {
                 toast.success('OTP verified successfully!')
+                setResetToken(response.data.resetToken)
                 setVerified(true)
             }
         } catch (error) {
@@ -65,11 +66,11 @@ const Forgot = () => {
                 toast.error('Passwords do not match')
                 return
             }
-            if(formData.password.length < 6){
-                toast.error('Password must be at least 6 characters long')
+            if(formData.password.length < 12){
+                toast.error('Password must be at least 12 characters long')
                 return
             }
-            const response = await resetPassword(formData)
+            const response = await resetPassword({ email: formData.email, password: formData.password, confirmPassword: formData.confirmPassword, resetToken })
             if (response.status === 200) {
                 toast.success('Password reset successfully!')
                 navigate('/signin')
