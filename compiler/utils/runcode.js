@@ -1,160 +1,123 @@
-import fs from 'fs';
-import path from 'path';
-import { exec } from 'child_process';
-import { v4 as uuid } from 'uuid';
-import { promisify } from 'util';
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
 
-const execAsync = promisify(exec);
+const languages = new Set(['c', 'cpp', 'py', 'js', 'java']);
+const OUTPUT_LIMIT = 1024 * 1024;
+const RUN_TIMEOUT = 3000;
+const COMPILE_TIMEOUT = 10000;
 
-// Timeout duration in milliseconds (3 seconds)
-const EXECUTION_TIMEOUT = 3000;
-// Maximum output buffer size (1MB)
-const MAX_BUFFER_SIZE = 1024 * 1024;
-
-export const generateFile = async (rootDir,language, code) => {
-    const jobId = uuid();
-    const filepath = path.join(rootDir, `${jobId}.${language}`);
-    await fs.writeFileSync(filepath, code);
-    return filepath;
-}
-
-export const generateInputFile = async (rootDir,input) => {
-    const jobId = uuid();
-    const filepath = path.join(rootDir, `${jobId}.txt`);
-    await fs.writeFileSync(filepath, input || ''); 
-    return filepath;
-}
-
-export const executeCode = async (rootDir, filepath, language, inputfilePath, isSubmission = false) => {
-    const jobId = path.basename(filepath).split(".")[0];
-    const outPath = path.join(rootDir, `${jobId}.out`);
-    let compileCommand;
-    let executeCommand;
-    let startTime;
-    let startCpuTime;
-
-    switch(language){
-        case 'c':
-            compileCommand = `gcc ${filepath} -o ${outPath}`;
-            executeCommand = inputfilePath ? `${outPath} < ${inputfilePath}` : `${outPath}`;
-            break;
-        case 'cpp':
-            compileCommand = `g++ ${filepath} -o ${outPath}`;
-            executeCommand = inputfilePath ? `${outPath} < ${inputfilePath}` : `${outPath}`;
-            break;
-        case 'py':
-            executeCommand = inputfilePath ? 
-                `python3 ${filepath} < ${inputfilePath}` :
-                `python3 ${filepath}`;
-            break;
-        case 'js':
-            executeCommand = inputfilePath ? 
-                `node ${filepath} < ${inputfilePath}` :
-                `node ${filepath}`;
-            break;
-        case 'java':
-            executeCommand = inputfilePath ? 
-                `java ${filepath} < ${inputfilePath}` :
-                `java ${filepath}`;
-            break;
-        default:
-            return { error: 'Invalid language' };
+export async function generateFile(rootDir, language, code) {
+    if (!languages.has(language)) throw new Error('Unsupported language');
+    if (typeof code !== 'string' || !code.trim() || Buffer.byteLength(code) > 65536) {
+        throw new Error('Invalid source code');
     }
+    const filename = path.join(rootDir, randomUUID() + '.' + language);
+    await writeFile(filename, code, { flag: 'wx', mode: 0o600 });
+    return filename;
+}
 
-    let child;
-    try {
-        // For compiled languages, compile first
-        if (compileCommand) {
-            await execAsync(compileCommand);
-        }
+export async function generateInputFile(rootDir, input = '') {
+    if (typeof input !== 'string' || Buffer.byteLength(input) > OUTPUT_LIMIT) {
+        throw new Error('Invalid program input');
+    }
+    const filename = path.join(rootDir, randomUUID() + '.txt');
+    await writeFile(filename, input, { flag: 'wx', mode: 0o600 });
+    return filename;
+}
 
-        startTime = process.hrtime();
-        startCpuTime = process.cpuUsage();
-        
-        // Create a promise that rejects after timeout
-        const timeoutPromise = new Promise((_, reject) => {
-            setTimeout(() => {
-                if (child) child.kill('SIGKILL');
-                reject(new Error(isSubmission ? 'TLE' : 'TIMEOUT'));
-            }, EXECUTION_TIMEOUT);
+export function runProcess(command, args, { cwd, input = '', timeout = RUN_TIMEOUT } = {}) {
+    return new Promise((resolve, reject) => {
+        const started = performance.now();
+        const group = process.platform !== 'win32';
+        const child = spawn(command, args, {
+            cwd, shell: false, detached: group,
+            env: { PATH: process.env.PATH, HOME: cwd, LANG: 'C.UTF-8', TMPDIR: cwd },
+            stdio: ['pipe', 'pipe', 'pipe']
         });
+        let bytes = 0;
+        let failure;
+        const stdout = [];
+        const stderr = [];
 
-        // Start the process and keep a reference to the child
-        const execPromise = new Promise((resolve, reject) => {
-            child = exec(executeCommand, { maxBuffer: MAX_BUFFER_SIZE }, (error, stdout, stderr) => {
-                if (error) return reject(error);
-                resolve({ stdout, stderr });
+        const stop = () => {
+            if (!child.pid) return;
+            try {
+                if (group) process.kill(-child.pid, 'SIGKILL');
+                else child.kill('SIGKILL');
+            } catch (error) {
+                if (error.code !== 'ESRCH') child.kill('SIGKILL');
+            }
+        };
+        const collect = target => chunk => {
+            if (failure) return;
+            bytes += chunk.length;
+            if (bytes > OUTPUT_LIMIT) {
+                failure = 'OUTPUT_LIMIT';
+                stop();
+                return;
+            }
+            target.push(chunk);
+        };
+        const timer = setTimeout(() => {
+            failure ||= 'TIMEOUT';
+            stop();
+        }, timeout);
+
+        child.stdout.on('data', collect(stdout));
+        child.stderr.on('data', collect(stderr));
+        child.stdin.on('error', () => {});
+        child.once('error', error => {
+            clearTimeout(timer);
+            stop();
+            reject(error);
+        });
+        child.once('close', (code, signal) => {
+            clearTimeout(timer);
+            stop();
+            resolve({
+                code, signal, failure,
+                stdout: Buffer.concat(stdout).toString('utf8'),
+                stderr: Buffer.concat(stderr).toString('utf8'),
+                runtime: performance.now() - started
             });
         });
+        child.stdin.end(input);
+    });
+}
 
-        // Race between execution and timeout
-        const { stdout, stderr } = await Promise.race([
-            execPromise,
-            timeoutPromise
-        ]);
-
-        const endTime = process.hrtime(startTime);
-        const endCpuTime = process.cpuUsage(startCpuTime);
-        
-        // Calculate wall clock time (real time)
-        const wallTime = (endTime[0] * 1000 + endTime[1] / 1000000);
-        
-        // Calculate CPU time (user + system time)
-        const cpuTime = (endCpuTime.user + endCpuTime.system) / 1000; // Convert microseconds to milliseconds
-        
-        // Use the smaller of wall time and CPU time for more accurate measurement
-        const runtime = Math.min(wallTime, cpuTime).toFixed(2);
-
-        return { 
-            stdout, 
-            stderr,
-            runtime: `${runtime}ms`
-        };
-    } catch (error) {
-        // Only calculate runtime if we have startTime
-        let runtime = '0.00';
-        if (startTime && startCpuTime) {
-            const endTime = process.hrtime(startTime);
-            const endCpuTime = process.cpuUsage(startCpuTime);
-            
-            // Calculate wall clock time (real time)
-            const wallTime = (endTime[0] * 1000 + endTime[1] / 1000000);
-            
-            // Calculate CPU time (user + system time)
-            const cpuTime = (endCpuTime.user + endCpuTime.system) / 1000;
-            
-            // Use the smaller of wall time and CPU time
-            runtime = Math.min(wallTime, cpuTime).toFixed(2);
-        }
-
-        // Check for maxBuffer error first
-        if (error.message && error.message.includes('maxBuffer')) {
-            return {
-                error: 'Output Buffer Limit Exceeded',
-                ole: true,
-                tle: false,
-                runtime: `${runtime}ms`
-            };
-        }
-        
-        if (error.message === 'TLE') {
-            return {
-                error: 'Time Limit Exceeded',
-                tle: true,
-                ole: false,
-                runtime: `${runtime}ms`
-            };
-        } else if (error.message === 'TIMEOUT') {
-            return { 
-                error: `Execution Timed Out`,
-                tle: false,
-                ole: false,
-                runtime: `${runtime}ms`
-            };
-        }
-        return { 
-            error: error.message,
-            runtime: `${runtime}ms`
-        };
+export async function executeCode(rootDir, filepath, language, inputfilePath, isSubmission = false) {
+    if (process.env.ALLOW_TRUSTED_CODE_EXECUTION !== 'true') {
+        throw new Error('Local execution is disabled');
     }
+    if (!languages.has(language)) return { error: 'Unsupported language', runtime: '0.00ms' };
+    const file = path.resolve(filepath);
+    const cwd = path.resolve(rootDir);
+    if (path.dirname(file) !== cwd || path.extname(file) !== '.' + language) {
+        throw new Error('Invalid execution path');
+    }
+    const binary = file + '.out';
+    const programs = {
+        c: [binary, []],
+        cpp: [binary, []],
+        py: ['python3', [file]],
+        js: [process.execPath, [file]],
+        java: ['java', [file]]
+    };
+    if (language === 'c' || language === 'cpp') {
+        const compiled = await runProcess(language === 'c' ? 'gcc' : 'g++', [file, '-o', binary], { cwd, timeout: COMPILE_TIMEOUT });
+        if (compiled.failure || compiled.code !== 0) {
+            return { error: 'Compilation failed', runtime: '0.00ms', ole: compiled.failure === 'OUTPUT_LIMIT' };
+        }
+    }
+    const input = inputfilePath ? await readFile(inputfilePath) : '';
+    const [command, args] = programs[language];
+    const result = await runProcess(command, args, { cwd, input });
+    const runtime = result.runtime.toFixed(2) + 'ms';
+    if (result.failure === 'OUTPUT_LIMIT') return { error: 'Output Buffer Limit Exceeded', ole: true, tle: false, runtime };
+    if (result.failure === 'TIMEOUT') return { error: isSubmission ? 'Time Limit Exceeded' : 'Execution Timed Out', tle: isSubmission, runtime };
+    if (result.code !== 0) return { error: 'Runtime Error', runtime };
+    return { stdout: result.stdout, stderr: result.stderr, runtime };
 }
