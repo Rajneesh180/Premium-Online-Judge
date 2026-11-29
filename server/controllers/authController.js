@@ -9,8 +9,7 @@ export const signup = async (req, res) => {
         //check if all fields are provided
         if(!FirstName || !LastName || !Email || !Username || !Password || !PhoneNumber) {
             return res.status(400).json({
-                message: "Please provide all required fields",
-                received: req.body
+                message: "Please provide all required fields"
             });
         }
 
@@ -138,14 +137,11 @@ export const logout = async (req, res) => {
 export const checkauth = async (req, res) => {
     try {
         const token = req.cookies.token;
-        if(!token) {
-            return res.status(200).json({message: "No Token Found"});
-        }
-        else{
-            return res.status(200).json({message: "Token Found"});
-        }
+        if (!token) return res.status(200).json({ message: 'No Token Found' });
+        jwt.verify(token, process.env.SECRET_KEY);
+        return res.status(200).json({ message: 'Token Found' });
     } catch (error) {
         console.error('Check Auth error:', error);
-        res.status(500).json({message: "Error during check auth"});
+        res.status(200).json({ message: 'No Token Found' });
     }
 }

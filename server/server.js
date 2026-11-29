@@ -26,12 +26,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-const allowedOrigins = [ 
-  'https://www.codearena.tech',
-  'http://codearena.tech',  // Production frontend
-  'https://api.codearena.tech', // Production API
-  //'http://localhost:5173', // Development frontend
-];
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173').split(',').map(origin => origin.trim()).filter(Boolean);
 
 app.use(cors({
   origin: function (origin, callback) {

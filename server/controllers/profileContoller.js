@@ -30,8 +30,7 @@ export const updateProfile = async (req, res) => {
         //check if all fields are provided
         if(!FirstName || !LastName || !Email || !Username || !PhoneNumber) {
             return res.status(400).json({
-                message: "Please provide all required fields",
-                received: req.body
+                message: "Please provide all required fields"
             });
         }
 
@@ -62,7 +61,8 @@ export const updateProfile = async (req, res) => {
             maxAge: 3600000 // 1 hour
         });
 
-        res.status(200).json({message: "You have successfully Updated your Profile",newUser});
+        const { Password, ...publicProfile } = newUser.toObject();
+        res.status(200).json({ message: "You have successfully Updated your Profile", newUser: publicProfile });
 
     } catch (error) {
         console.error('Update error:', error);

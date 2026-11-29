@@ -1,34 +1,24 @@
 import { runQueue, runQueueEvents } from '../config/queueConfig.js';
 
 export const runCode = async (req, res) => {
-    const { code, language, input } = req.body;
-
-    if (!code) {
-        return res.status(400).json({ error: 'Code is required' });
-    }
-
+    const { code, language, input = '' } = req.body;
+    let job;
     try {
-        const job = await runQueue.add('run-code', {
-            code: code.toString(),
-            language: language.toString(),
-            input: input ?? ""
+        job = await runQueue.add('run-code', { code, language, input }, {
+            removeOnComplete: { age: 3600, count: 1000 },
+            removeOnFail: { age: 86400, count: 1000 }
         });
-
-        const result = await job.waitUntilFinished(runQueueEvents);
-
-        if (result.output && result.output.error) {
-            return res.status(200).json({
-                success: true,
-                output: result.output
-            });
-        }
-
-        res.status(200).json(result);
+        const result = await job.waitUntilFinished(runQueueEvents, 20000);
+        return res.json(result);
     } catch (error) {
-        console.error("Error in running code:", error.message);
-        return res.status(500).json({
-            success: false,
-            error: error.message
-        });
+        console.error('Run job failed:', error.message);
+        if (job) {
+            try {
+                if (await job.getState() === 'waiting') await job.remove();
+            } catch {
+                // A worker may have acquired the job before removal.
+            }
+        }
+        return res.status(503).json({ success: false, error: 'Execution could not complete' });
     }
 };

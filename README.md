@@ -1,212 +1,95 @@
-# ![logo](https://github.com/ArraSriharsha/Dev/blob/main/client/public/logo.svg)  Code Arena | Online Judge
+# Code Arena — Online Judge
 
+A MERN-based coding practice platform with asynchronous code execution and test-case grading. Interactive runs and graded submissions use separate Redis-backed queues.
 
-A modern online coding platform that allows users to practice coding problems, submit solutions, and get real-time feedback.
+![Code Arena interface](Home.png)
 
-![CodeArena](https://github.com/ArraSriharsha/Dev/blob/main/Home.png)
+## Features
 
-## 📝 Description
+- React and Monaco Editor interface for programming problems.
+- Execution paths for C, C++, Python, JavaScript and Java.
+- Express API with JWT cookie authentication and bcrypt password hashing.
+- BullMQ workers for interactive runs and queued submissions.
+- Submission identifiers and MongoDB-backed status, verdict and runtime records.
+- AWS S3 storage for problem test cases.
+- Optional Gemini-powered code feedback.
 
-Welcome to CodeArena, an Online Judge Platform, a comprehensive coding practice environment designed for developers of all skill levels. This platform combines the power of modern web technologies with advanced AI capabilities to provide an engaging and educational coding experience.
+## Architecture
 
-### What Makes This Platform Special?
-
-- **Interactive Learning**: Practice coding problems with instant feedback and detailed explanations
-- **Smart Code Analysis**: Get AI-powered suggestions and improvements for your solutions
-- **Real-time Execution**: Test your code in a secure environment with support for multiple programming languages
-- **Progress Tracking**: Monitor your improvement with detailed statistics and achievements
-
-## 🚀 Tech Stack
-
-### Frontend
-- **React 18** - Modern UI library for building interactive user interfaces
-- **Vite** - Next-generation frontend tooling
-- **Tailwind CSS** - Utility-first CSS framework
-- **Material Tailwind** - Material Design components with Tailwind CSS
-- **Monaco Editor** - VS Code's powerful code editor component
-- **Framer Motion** - Production-ready motion library
-- **React Router** - Client-side routing
-- **Axios** - HTTP client for API requests
-
-### Backend
-- **Node.js** - JavaScript runtime
-- **Express.js** - Web application framework
-- **MongoDB** - NoSQL database
-- **Mongoose** - MongoDB object modeling
-- **JWT** - JSON Web Tokens for authentication
-- **AWS S3** - Cloud storage for file management
-- **Google AI** - AI-powered features
-- **Nodemailer** - Email functionality
-- **BullMQ** - Redis-based queue for job processing
-- **Redis** - In-memory data store for queue management
-
-## Blueprint of Logic
-![Blueprint](https://github.com/ArraSriharsha/Dev/blob/main/Blueprint.png)
-
-
-## ✨ Key Features
-
-1. **User Authentication**
-   - Secure JWT-based authentication
-   - User registration and login
-   - Password hashing with bcrypt
-
-2. **Code Execution**
-   - Real-time code compilation and execution
-   - Support for multiple programming languages
-   - Secure code execution environment
-   - Distributed job processing with BullMQ
-   - Automatic timeout handling for infinite loops
-
-3. **Problem Management**
-   - Create and manage coding problems
-   - Test cases and validation
-   - Problem difficulty levels
-
-4. **File Storage**
-   - AWS S3 integration for file storage
-   - Secure file upload and retrieval
-   - Efficient file management
-
-5. **AI Integration**
-   - Google AI-powered features
-   - Intelligent code analysis
-   - Automated feedback
-
-6. **Queue Management**
-   - Distributed job processing with BullMQ
-   - Real-time job status tracking
-   - Automatic retry mechanism for failed jobs
-   - Job prioritization and scheduling
-   - Efficient resource utilization
-
-## 🔒 Security Features
-
-- JWT-based authentication for secure user sessions
-- Password hashing using bcrypt
-- CORS protection
-- Environment variable management
-- Secure file upload handling
-
-## 🛠️ Development Setup
-
-### Prerequisites
-- Node.js (v14 or higher)
-- GCC,G++,Python3,Openjdk17 or later
-- MongoDB
-- Redis (for BullMQ)
-- AWS S3 setup
-- Google AI API credentials
-
-### Installation
-
-1. Clone the repository
-```bash
-git clone https://github.com/ArraSriharsha/Dev
+```mermaid
+flowchart TD
+    UI[React client] --> API[Express API]
+    API --> DB[(MongoDB)]
+    API --> C[Compiler API]
+    C --> R[Run queue]
+    C --> S[Submission queue]
+    R --> RW[Run worker]
+    S --> SW[Submission worker]
+    SW --> S3[(S3 test cases)]
+    SW --> DB
+    RW --> E[Execution utility]
+    SW --> E
 ```
 
-2. Install dependencies
+The interactive endpoint waits for the run job result. The submission endpoint persists a record, enqueues a grading job and returns its identifier. The client polls the submission status. Grading jobs are configured for three attempts with exponential backoff.
+
+## Repository layout
+
+| Directory | Responsibility |
+| --- | --- |
+| `client/` | React views, editor and API client |
+| `server/` | Authentication, problems, submissions and application API |
+| `compiler/` | Execution API, queue workers, grading and test-case retrieval |
+
+## Local development
+
+Use Node.js 22, MongoDB, Redis, GCC, G++, Python 3 and JDK 17. S3 credentials and a test bucket are needed for grading. AI feedback and email flows require their respective service credentials.
+
 ```bash
-# Install server dependencies
-cd server
-npm install
-
-# Install compiler dependencies
-cd ../compiler
-npm install
-
-# Install client dependencies
-cd ../client
-npm install
+git clone https://github.com/Rajneesh180/Premium-Online-Judge.git
+cd Premium-Online-Judge
+(cd client && npm ci)
+(cd server && npm ci)
+(cd compiler && npm ci)
 ```
 
-3. Set up environment variables
+Start the local database and queue with `docker compose up -d`. Copy each service's `.env.example` to `.env` and configure the values. Never commit real credentials.
+
+| Service | Environment variables |
+| --- | --- |
+| Client | VITE_SERVER_URL |
+| Server | PORT, CLIENT_URL, COMPILER_SERVICE_URL, COMPILER_SERVICE_TOKEN, MONGODB_URI, SECRET_KEY, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| Compiler | PORT, SERVER_URL, COMPILER_SERVICE_TOKEN, ALLOW_TRUSTED_CODE_EXECUTION, MONGODB_URI, REDIS_URL, AWS_REGION, AWS_S3_BUCKET_NAME, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY |
+| Optional server integrations | GEMINI_API_KEY, COMPILER_API_KEY, EMAIL_USER, EMAIL_PASS, EMAIL, PASS |
+
+Set the client API URL and server compiler URL to the corresponding service addresses. Set `CLIENT_URL` to your frontend origin and use the same randomly generated service token (at least 32 characters) in both backend services. Generate independent JWT and service secrets. Keep `ALLOW_TRUSTED_CODE_EXECUTION=false` unless running exclusively trusted local samples.
+
+Start each service in a separate terminal:
+
 ```bash
-# Server (.env)
-PORT=your_port
-CLIENT_URL=your_client_url
-COMPILER_SERVICE_URL=your_compiler_url
-MONGODB_URI =your_mondodb_uri
-SECRET_KEY=your_jwt_secret_key 
-GEMINI_API_KEY=your_api_key
-EMAIL_USER=email_used_to_send_feedback
-EMAIL_PASS=your_access_key
-EMAIL=email_used_to_send_otp
-PASS=your_access_key
-AWS_ACCESS_KEY_ID=your_access_id
-AWS_SECRET_ACCESS_KEY=your_access_key
-AWS_REGION=your_aws_region
-AWS_S3_BUCKET_NAME=your_bucket_name
-COMPILER_API_KEY=your_gemini_api_key
-
-# Client (.env)
-VITE_API_URL=your_server_url
-
-#Compiler (.env)
-PORT=your_compiler_port
-SERVER_URL=your_server_url
-MONGODB_URI=your_mondodb_uri
-REDIS_URL=your_redis_url
-AWS_ACCESS_KEY_ID=your_access_id
-AWS_SECRET_ACCESS_KEY=your_access_key
-AWS_REGION=your_aws_region
-AWS_S3_BUCKET_NAME=your_bucket_name
+cd server && npm start
+# In a separate terminal, from the repository root:
+cd compiler && npm start
+# In a separate terminal, from the repository root:
+cd client && npm run dev
 ```
 
-4. Start the development servers
+## Engineering trade-offs
+
+Separate queues distinguish interactive execution from asynchronous grading. The current worker implementation cleans up interactive execution directories even when execution fails. Submission status and history endpoints are scoped to the authenticated user, and user-management routes require administrator authorization.
+
+## Testing
+
 ```bash
-# Start server
-cd server
-npm start
-
-# Start compiler
-cd ../compiler
-npm start
-
-# Start client
-cd ../client
-npm run dev
+cd compiler && npm test
 ```
 
-## 🌟 Benefits of Key Technologies
+GitHub Actions runs compiler regression tests and the frontend production build. See [CI runs](../../actions) for results. The executor unit tests require no external services; CI also provisions MongoDB for the scoring integration test. No AWS credentials are required.
 
-### JWT Authentication
-- Stateless authentication
-- Secure token-based sessions
-- Reduced server load
-- Cross-domain support
+## Public demo
 
-### AWS S3 Storage
-- Scalable cloud storage
-- High availability
-- Cost-effective
-- Secure file management
-- CDN integration capability
-
-### MongoDB
-- Flexible schema design
-- Horizontal scalability
-- High performance
-- Rich querying capabilities
-
-### React + Vite
-- Fast development experience
-- Optimized build process
-- Hot Module Replacement
-- Modern development features
-
-### BullMQ + Redis
-- Distributed job processing
-- Real-time job status updates
-- Automatic retry mechanism
-- Job prioritization
-- Efficient resource utilization
-- Scalable architecture
-- Reliable job execution
-- Built-in monitoring and metrics
+With no VITE_SERVER_URL configured, the Vite client opens an interactive browser-only sample judge. It evaluates predefined functions on sample or custom inputs; it does not execute arbitrary code or use backend accounts. Configure VITE_SERVER_URL to access the full-stack application locally. The local subprocess executor is disabled by default and is not an isolation boundary for untrusted code. See [security guidance](SECURITY.md) and [system design](HLD.md).
 
 ## License
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-
-This project is licensed under the MIT License. See the [LICENSE](https://github.com/ArraSriharsha/Dev/tree/main/LICENSE) file for details.
+Originally a collaborative internship project; see [LICENSE](LICENSE) for the original MIT copyright notice.

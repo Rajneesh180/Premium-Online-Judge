@@ -4,20 +4,18 @@ import { protect } from '../middleware/middleauth.js';
 
 const router = express.Router();
 
-// All routes are protected and require authentication
-
-
-// Get all users
-router.get('/', getUsers);
+function requireAdmin(req, res, next) {
+    if (req.user?.Role !== 'Admin') {
+        return res.status(403).json({ message: 'Administrator access required' });
+    }
+    return next();
+}
 
 router.get('/leaderboard', getLeaderboardUsers);
-// Create a new user
-router.post('/', protect, createUser);
+router.use(protect, requireAdmin);
+router.get('/', getUsers);
+router.post('/', createUser);
+router.put('/:userId', updateUser);
+router.delete('/:userId', deleteUser);
 
-// Update a user
-router.put('/:userId', protect, updateUser);
-
-// Delete a user
-router.delete('/:userId', protect, deleteUser);
-
-export default router; 
+export default router;

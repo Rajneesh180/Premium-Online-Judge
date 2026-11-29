@@ -4,6 +4,6 @@ import { protect } from '../middleware/middleauth.js';
 const router = express.Router();
 
 router.post('/', protect,runCode);
-router.post('/compiler',runCode);
+router.post('/compiler', protect, runCode);
 
 export default router;

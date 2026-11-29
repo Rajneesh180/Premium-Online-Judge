@@ -1,73 +1,36 @@
-import problem from '../models/Problems.js';
-import submission from '../models/Submissions.js';
+import mongoose from 'mongoose';
+import Problem from '../models/Problems.js';
+import Submission from '../models/Submissions.js';
 import { submissionQueue } from '../config/queueConfig.js';
 
 export const submitCode = async (req, res) => {
+    const { problemId, code, language, userId } = req.body;
+    if (!mongoose.isValidObjectId(problemId) || !mongoose.isValidObjectId(userId)) {
+        return res.status(400).json({ message: 'Invalid identifier' });
+    }
+    const problem = await Problem.findById(problemId);
+    if (!problem) return res.status(404).json({ message: 'Problem not found' });
+    const record = await Submission.create({
+        userId, problemTitle: problem.title, submissionDate: new Date(),
+        code, language, totalTestCases: problem.testCaseCount, status: 'In Queue'
+    });
+    const submissionId = record.id;
     try {
-        const { problemId, code, language, userId } = req.body;
-        
-        // Check if problem exists
-        const newProblem = await problem.findById(problemId);
-        if (!newProblem) {
-            return res.status(404).json({ message: 'Problem not found' });
-        }
-
-
-        // Create new submission
-        const newSubmission = new submission({
-            userId: userId,
-            problemTitle: newProblem.title,
-            submissionDate: new Date(),
-            code,
-            language,
-            totalTestCases: newProblem.testCaseCount,
-            status: 'In Queue'
-        });
-        await newSubmission.save();
-
-        // Add submission to queue
         await submissionQueue.add('submission-job', {
-            submissionId: newSubmission._id.toString(),
-            problemId: newProblem._id.toString(),
-            code,
-            language
+            submissionId, problemId: problem.id, code, language
         }, {
+            jobId: submissionId,
             attempts: 3,
-            backoff: {
-                type: 'exponential',
-                delay: 1000
-            }
-        });
-
-        res.status(200).json({
-            message: 'Submission Added to Queue Successfully',
-            submissionId: newSubmission._id
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: { age: 86400, count: 5000 },
+            removeOnFail: { age: 604800, count: 5000 }
         });
     } catch (error) {
-        console.error('Error in submitCode:', error);
-        res.status(500).json({ message: 'Error submitting code', error: error.message });
-    }
-};
-
-export const getSubmissionStatus = async (req, res) => {
-    try {
-        const { submissionId } = req.params;
-        const submission = await submission.findById(submissionId);
-        
-        if (!submission) {
-            return res.status(404).json({ message: 'Submission not found' });
-        }
-
-        res.status(200).json({
-            status: submission.status,
-            runtime: submission.runtime,
-            error: submission.error,
-            submissionId: submission._id,
-            testCasesPassed: submission.testCasesPassed,
-            totalTestCases: submission.totalTestCases
+        console.error('Submission enqueue failed:', error.message);
+        await Submission.updateOne({ _id: record._id, status: 'In Queue' }, {
+            $set: { status: 'Error', error: 'Queue insertion could not be confirmed' }
         });
-    } catch (error) {
-        console.error('Error in getSubmissionStatus:', error);
-        res.status(500).json({ message: 'Error getting submission status', error: error.message });
+        return res.status(503).json({ message: 'Submission queue unavailable', submissionId });
     }
+    return res.status(200).json({ message: 'Submission queued', submissionId });
 };
