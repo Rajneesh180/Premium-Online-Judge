@@ -1,10 +1,8 @@
 import multer from 'multer';
-import os from 'os';
-import path from 'path';
+import os from 'node:os';
+import path from 'node:path';
 
-const uploadfile = multer({
-  dest: path.join(os.tmpdir(), 'uploads', 'problems'),
+export default multer({
+    dest: path.join(os.tmpdir(), 'uploads', 'problems'),
+    limits: { fileSize: 2 * 1024 * 1024, files: 2, fields: 20 }
 });
-
-
-export default uploadfile;
