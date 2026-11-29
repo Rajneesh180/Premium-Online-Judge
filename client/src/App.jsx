@@ -15,7 +15,9 @@ import Users from './pages/Users.jsx'
 import Leaderboard from './pages/Leaderboard.jsx'
 import Forgot from './pages/Forgot.jsx'
 import Compiler from './pages/Compiler.jsx'
+import Demo from './demo/Demo.jsx'
 function App() {
+  if (!import.meta.env.VITE_SERVER_URL) return <Demo />;
   return (
     <Router>
       <div className="app-container">
