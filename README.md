@@ -87,11 +87,3 @@ cd compiler && npm test
 ```
 
 GitHub Actions runs compiler regression tests and the frontend production build. See [CI runs](../../actions) for results. The executor unit tests require no external services; CI also provisions MongoDB for the scoring integration test. No AWS credentials are required.
-
-## Public demo
-
-With no VITE_SERVER_URL configured, the Vite client opens an interactive browser-only sample judge. It evaluates predefined functions on sample or custom inputs; it does not execute arbitrary code or use backend accounts. Configure VITE_SERVER_URL to access the full-stack application locally. The local subprocess executor is disabled by default and is not an isolation boundary for untrusted code. See [security guidance](SECURITY.md) and [system design](HLD.md).
-
-## License
-
-Originally a collaborative internship project; see [LICENSE](LICENSE) for the original MIT copyright notice.
