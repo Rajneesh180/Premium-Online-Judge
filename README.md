@@ -1,5 +1,7 @@
 # Code Arena — Online Judge
 
+**[Live interactive demo](https://code-arena-two-black.vercel.app)** · Browser-only sample judge; no sign-in required.
+
 A MERN-based coding practice platform with asynchronous code execution and test-case grading. Interactive runs and graded submissions use separate Redis-backed queues.
 
 ![Code Arena interface](Home.png)
