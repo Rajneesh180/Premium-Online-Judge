@@ -9,6 +9,7 @@ import { redisConnection } from '../config/redisConfig.js';
 
 async function start() {
     await DBConnection();
+    await Submission.init();
     const worker = new Worker('submission-queue', async job => {
         const { submissionId, problemId, code, language } = job.data;
         const record = await Submission.findById(submissionId);
@@ -17,9 +18,10 @@ async function start() {
         let directory;
         try {
             directory = await mkdtemp(path.join(tmpdir(), 'judge-submission-'));
-            await Submission.updateOne({ _id: submissionId }, {
+            const claimed = await Submission.updateOne({ _id: submissionId, status: { $in: ['In Queue', 'Error', 'Processing'] } }, {
                 $set: { status: 'Processing', error: '' }
             });
+            if (!claimed.matchedCount) return { submissionId, skipped: true };
             const result = await evaluateSubmission(problemId, code, language, submissionId, directory);
             return { submissionId, result };
         } catch (error) {
