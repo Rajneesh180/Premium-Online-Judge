@@ -1,50 +1,33 @@
-import submission from '../models/Submissions.js';
-import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import Submission from '../models/Submissions.js';
+
 export const getSubmissions = async (req, res) => {
-    try {
-        const token = req.cookies.token;
-        if(!token) {
-            return res.status(401).json({message: "No token found"});
-        }
-        const decoded = jwt.verify(token, process.env.SECRET_KEY);
-        const id = decoded.userId;
-        const submissions = await submission.find({ userId: id });
-        res.status(200).json(submissions);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
+    const records = await Submission.find({ userId: req.user._id }).sort({ submissionDate: -1 });
+    return res.json(records);
 };
+
 export const allSubmissions = async (req, res) => {
-    try {
-                // const token = req.cookies.token;
-                // if(!token) {
-                //     return res.status(401).json({message: "No token found"});
-                // }    
-        const submissions = await submission.find().select('-code -language');
-        res.status(200).json(submissions);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
+    const records = await Submission.find().select('problemTitle status score submissionDate userId');
+    return res.json(records);
 };
+
 export const getSubmissionsByProblemByUser = async (req, res) => {
-    try {
-        const {id:userId} = req.user;
-       
-        const { problemTitle } = req.params;
-       
-        const submissions = await submission.find({ userId:userId, problemTitle:problemTitle });
-        
-        res.status(200).json(submissions);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
-    }
+    const records = await Submission.find({
+        userId: req.user._id,
+        problemTitle: req.params.problemTitle
+    });
+    return res.json(records);
 };
+
 export const getSubmissionStatus = async (req, res) => {
-    try {
-        const { submissionId } = req.params;
-        const submissionDoc = await submission.findById(submissionId).select('-score');
-        res.status(200).json(submissionDoc);
-    } catch (error) {
-        res.status(500).json({ message: error.message });
+    const { submissionId } = req.params;
+    if (!mongoose.isValidObjectId(submissionId)) {
+        return res.status(404).json({ message: 'Submission not found' });
     }
+    const record = await Submission.findOne({
+        _id: submissionId,
+        userId: req.user._id
+    }).select('status runtime error testCasesPassed totalTestCases');
+    if (!record) return res.status(404).json({ message: 'Submission not found' });
+    return res.json(record);
 };
