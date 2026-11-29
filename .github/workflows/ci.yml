@@ -42,4 +42,5 @@ jobs:
           cache: npm
           cache-dependency-path: client/package-lock.json
       - run: npm ci
+      - run: node --test test/demo.test.js
       - run: npm run build
